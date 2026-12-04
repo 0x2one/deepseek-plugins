@@ -11,8 +11,10 @@
 | [sidebar-collapse-all](./sidebar-collapse-all) | 侧边栏「工作区」标题行右侧 | 一键收起所有已展开的工作区分组 |
 | [agents-md-manager](./agents-md-manager) | 侧边栏「行为规则」 | 预览并编辑全局与各项目的 `AGENTS.md` |
 | [browser-bookmarks](./browser-bookmarks) | 侧边栏「浏览器书签」 | 按分类管理书签、从本机浏览器导入，并按所选浏览器打开 |
+| [prompt-templates](./prompt-templates) | 侧边栏「提示词库」 | 分组管理提示词模板，复制前可先填充 `{{}}` 占位符 |
+| [todo](./todo) | 侧边栏「待办事项」（另有 `/todo` 命令） | 三列看板：截止日期、优先级、标签、重复任务与到期提醒 |
 
-三个插件互不依赖，可以只装其中一个。
+五个插件互不依赖，可以只装其中一个。
 
 ## 安装
 
@@ -70,12 +72,49 @@
 
 **限制**：Firefox 只能作为打开目标，不能导入（它把书签存在 `places.sqlite` 里，本插件不带 SQLite 读取器）；内置浏览器标签属于某个会话，需要先打开一个会话。
 
+## prompt-templates
+
+侧边栏「提示词库」打开一个模板面板，左列分组、右列该分组下的模板。
+
+- 分组可新建、重命名、删除；删除分组会连同其下模板一起删除（需确认），且至少要保留一个分组。
+- 模板可新建、编辑、删除（需确认）、重复出一份副本；搜索框同时筛标题与内容。
+- 复制时，内容里带 `{{名称}}` 或裸 `{{}}` 占位符的模板会先弹出填充框，复制出去的是填充后的文本，留空的占位符按空值复制。
+- 页脚显示「N 个分组 · M 个模板」。
+- 写入带版本校验：数据文件在此期间被别处改动则拒绝保存并提示重试，不做静默合并。
+- 长度上限：分组名 60、标题 120、内容 20000 字符，超出部分截断；请求体上限 512 KiB。
+
+**数据位置**：`<DSH_HOME>/prompts/prompts.json`（默认 `~/.dsh/prompts/prompts.json`），写临时文件再改名，属原子写入。文件无法解析时按空库读取（原文件留在原处不动）；版本号比当前插件新时拒绝读取并报错。
+
+## todo
+
+侧边栏「待办事项」打开一个私人看板，也可以输入 `/todo` 打开。
+
+- 三列「待办 / 进行中 / 已完成」，拖动卡片换列与调序；拖进「已完成」即完成，重复任务会据此生成下一次。
+- 顶部一行输入标题、回车即保存，新条目落在「待办」列顶部；点卡片展开编辑备注、截止日期（可带具体时间）、优先级、标签与重复规则（每天 / 每个工作日 / 每周 / 每月）。
+- 筛选与排序：全部 / 今天 / 本周 / 逾期 / 无日期、按标签筛选、按优先级或截止日重排；搜索标题与备注。
+- 视图切换：看板与「已归档」；已归档的条目可恢复或永久删除，也可一键归档全部已完成。
+- 角标显示未完成数量，有逾期时换成警示色，超过 99 显示 `99+`。
+- 提醒只在 Harness 页面打开时生效：到点弹一次应用内提示；关闭期间过期的任务不补发提示，只在下次打开时显示为逾期。
+- 键盘：`/` 搜索、`c` 聚焦输入、`Enter` 编辑、`x` 完成、`Alt+方向键` 调序或换列、`Esc` 取消。
+
+**数据位置**：`<DSH_HOME>/todo/todos.json`（默认 `~/.dsh/todo/todos.json`），原子写入。归档全部、删除或重排前会把当前文档快照到 `$DSH_HOME/todo/backups/`，保留最近 10 份（配置项 `snapshotKeep`）。文档损坏时原文件改名为 `todos.corrupt-<时间>.json` 保留，插件以空文档启动。
+
+**限制**：不与 Agent 共享数据，也不注册工具，Agent 看不到待办内容；没有子任务、协作、云同步与系统通知；侧边栏收成极窄图标格时角标可能被裁切。
+
 ## 目录结构
 
 ```
 deepseek-plugins/
 ├── LICENSE
 ├── README.md
+├── sidebar-collapse-all/
+│   ├── index.js             空的 Host 半边（只导出 apply）
+│   ├── client.js            挂载到侧边栏标题行的按钮
+│   ├── cordis.patch.yml
+│   ├── package.json
+│   ├── locale/              zh、en、ja、de、es、fr、pt、ru
+│   ├── README.md
+│   └── icon.svg
 ├── agents-md-manager/
 │   ├── index.js             Host 半边：注册 /agents-md 路由
 │   ├── client.js            Client 半边：主面板与内置 Markdown 渲染
@@ -92,14 +131,23 @@ deepseek-plugins/
 │   ├── package.json
 │   ├── locale/
 │   └── icon.svg
-└── sidebar-collapse-all/
-    ├── index.js             空的 Host 半边（只导出 apply）
-    ├── client.js            挂载到侧边栏标题行的按钮
-    ├── cordis.patch.yml
+├── prompt-templates/
+│   ├── index.js             Host 半边：/prompts 路由与 prompts.json 读写
+│   ├── client.js            Client 半边：分组 / 模板两栏面板
+│   ├── cordis.patch.yml
+│   ├── package.json
+│   ├── locale/              zh、en
+│   ├── docs/DETAIL.md       插件详情页
+│   └── icon.svg
+└── todo/
+    ├── index.js             Host 半边：/todo 路由、快照、todos.json 读写
+    ├── client.js            Client 半边：看板、筛选、重复规则与提醒
+    ├── cordis.patch.yml     另含 reminderLeadMinutes、donePreviewLimit、snapshotKeep
     ├── package.json
-    ├── locale/              zh、en、ja、de、es、fr、pt、ru
-    ├── README.md
-    └── icon.svg
+    ├── locale/              zh、en
+    ├── docs/                DETAIL.md、DETAIL.en.md、DESIGN.md
+    ├── icon.svg
+    └── tests/               不依赖 Harness 的测试脚本
 ```
 
 ## 开发
@@ -115,7 +163,7 @@ deepseek-plugins/
 
 ### 测试
 
-`agents-md-manager` 带有不依赖 Harness 与浏览器的测试脚本。脚本参数是要测的插件目录，必须是绝对路径：
+`agents-md-manager` 与 `todo` 带有不依赖 Harness 与浏览器的测试脚本。`agents-md-manager` 的脚本参数是要测的插件目录，必须是绝对路径：
 
 ```powershell
 node agents-md-manager/tests/markdown.mjs      "$PWD/agents-md-manager"
@@ -125,12 +173,22 @@ node agents-md-manager/tests/client-statics.mjs "$PWD/agents-md-manager"
 
 三个脚本分别覆盖内置 Markdown 渲染、Host 路由（使用临时 `DSH_HOME` 与项目目录）、以及 Client 模块的静态检查与 slot 注册；全部输出 `ALL PASSED` 即通过。
 
+`todo` 的脚本无参数，直接运行：
+
+```powershell
+node todo/tests/logic.mjs
+node todo/tests/host.mjs
+node todo/tests/client-apply.mjs
+```
+
+分别覆盖重复规则与状态归一化、Host 路由（使用临时 `DSH_HOME`）、以及 Client 模块的 slot 注册；各脚本输出 `todo …: ok` 即通过。
+
 ## 兼容性
 
 这些插件依赖 Harness 当前版本发布的一些内部约定，升级 Harness 后可能部分或完全失效：
 
 - `sidebar-collapse-all` 直接挂到侧边栏标题行的 `data-sidebar-workspace-header`，并依赖 `data-sidebar-list-area`、`data-row-key="workspace:…"` 与 `aria-expanded` 找到分组行。宿主更换这些属性或改变头部结构时，按钮会退回为不显示（15 秒内找不到标题行则在控制台告警）。
-- 另外两个插件依赖 `webServer`、`connection` 服务，以及 `@deepseek-ai/dsh-client-{locale,ui-layout,ui-sidebar}`（`sidebar-collapse-all` 另含 `ui-workspace`）。这些包由 Harness 自带解析，因此 `package.json` 里没有声明依赖。
+- 其余四个插件（`agents-md-manager`、`browser-bookmarks`、`prompt-templates`、`todo`）的 Host 半边都依赖 `webServer`、`connection` 服务并自行注册路由；Client 半边依赖 `@deepseek-ai/dsh-client-{locale,ui-layout,ui-sidebar}`，`todo` 另含 `ui-commands`（`/todo` 命令），`sidebar-collapse-all` 另含 `ui-workspace`。这些包由 Harness 自带解析，因此 `package.json` 里没有声明依赖。
 
 ## 许可证
 
