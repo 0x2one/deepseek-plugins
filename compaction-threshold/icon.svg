@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Compaction threshold gauge">
+  <rect x="4" y="4" width="56" height="56" rx="14" fill="#0f2b46"/>
+  <path d="M14 40a18 18 0 0 1 36 0" fill="none" stroke="#2f6f9f" stroke-width="5" stroke-linecap="round"/>
+  <path d="M32 40 45.6 27.2" fill="none" stroke="#7cc4ff" stroke-width="5" stroke-linecap="round"/>
+  <circle cx="32" cy="40" r="4.5" fill="#e8f4ff"/>
+  <path d="M18 48h28" stroke="#7cc4ff" stroke-width="3" stroke-linecap="round" opacity="0.55"/>
+</svg>

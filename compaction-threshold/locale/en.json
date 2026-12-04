@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Auto-compaction threshold",
+    "description": "Sets when each built-in agent mode compacts its context, one ratio per mode. Edit the ratios on this bundle's page in Plugins; saves apply to all four modes and new sessions use them."
+  }
+}

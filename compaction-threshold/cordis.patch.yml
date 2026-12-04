@@ -1,0 +1,11 @@
+# The plugin row only. The preset rows themselves stay exactly as dsh-web-app
+# declares them: the Host half injects one `thresholdRatio` into each preset's
+# compaction-basic at run time, so no plugin list is copied here.
+- insert:
+    - id: compaction-threshold
+      name: '@local/compaction-threshold'
+      config:
+        standard: 0.5
+        cordis: 0.5
+        ptc: 0.5
+        minimal: 0.5
