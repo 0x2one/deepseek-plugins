@@ -1,0 +1,14 @@
+# Store every text file with LF and check it out with LF on every platform.
+# The plugin sources are plain ESM with no build step, and the test scripts
+# match multi-line source markers literally, so a CRLF checkout breaks them.
+* text=auto eol=lf
+
+# Assets and generated artifacts keep their bytes unchanged.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.gif binary
+*.ico binary
+*.woff binary
+*.woff2 binary
