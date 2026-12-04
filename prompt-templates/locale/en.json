@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Prompt library",
+    "description": "Manage a prompt library in the left sidebar: groups, a two-column layout, edit, delete, copy, and duplicate; copying lets you fill {{}} placeholders first. Data stays in a local JSON file and is never visible to the agent.",
+    "detail": "docs/DETAIL.md"
+  }
+}
