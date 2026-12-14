@@ -20,7 +20,7 @@ import { dirname, join } from 'node:path'
 export const name = 'compaction-threshold'
 
 /** Services the routes and the row scan need. */
-export const inject = ['loader', 'webServer', 'connection']
+export const inject = ['loader', 'webServer']
 
 /** Route shared with the browser half. */
 const ROUTE = '/compaction-thresholds'
@@ -117,13 +117,13 @@ function withRatio(plugins, ratio) {
 /**
  * Preset rows this plugin manages, in declaration order.
  *
- * @param ctx - plugin context carrying `loader`.
+ * @param loader - the Loader service.
  * @returns live Loader entries for the four built-in presets.
  */
-function presetEntries(ctx) {
+function presetEntries(loader) {
   const wanted = new Map(MODES.map(mode => [mode.preset, mode]))
   const found = []
-  for (const entry of ctx.loader.entries()) {
+  for (const entry of loader.entries()) {
     if (wanted.has(entry.options.id)) found.push(entry)
   }
   return found.sort((left, right) => MODES.findIndex(m => m.preset === left.options.id) - MODES.findIndex(m => m.preset === right.options.id))
@@ -132,14 +132,14 @@ function presetEntries(ctx) {
 /**
  * Read the ratios the live Loader currently carries, without touching anything.
  *
- * @param ctx - any context of the composed tree.
+ * @param loader - the Loader service.
  * @returns one ratio per mode, or null when the row or value is absent.
  */
-function scan(ctx) {
+function scan(loader) {
   const applied = {}
   for (const mode of MODES) applied[mode.key] = null
   try {
-    for (const entry of presetEntries(ctx)) {
+    for (const entry of presetEntries(loader)) {
       const mode = MODES.find(candidate => candidate.preset === entry.options.id)
       const { basic } = compactionRows(entry.options.config?.plugins)
       applied[mode.key] = typeof basic?.config?.thresholdRatio === 'number' ? basic.config.thresholdRatio : null
@@ -153,13 +153,13 @@ function scan(ctx) {
 /**
  * Push the configured ratios into every preset row that differs.
  *
- * @param ctx - plugin context carrying `loader`.
+ * @param loader - the Loader service.
  * @param values - complete per-mode ratios.
  * @returns per-mode outcome: `applied`, `unchanged`, or the failure text.
  */
-async function applyRatios(ctx, values) {
+async function applyRatios(loader, values) {
   const report = {}
-  for (const entry of presetEntries(ctx)) {
+  for (const entry of presetEntries(loader)) {
     const mode = MODES.find(candidate => candidate.preset === entry.options.id)
     const plugins = entry.options.config?.plugins
     if (!Array.isArray(plugins)) {
@@ -196,22 +196,6 @@ function sendJson(res, status, payload) {
 }
 
 /**
- * Apply the composition's trust fence before a route touches state.
- *
- * @param ctx - plugin context carrying `connection`.
- * @param req - incoming request.
- * @param res - response, written when the request is refused.
- * @returns true when the request was already answered.
- */
-function rejected(ctx, req, res) {
-  const rejection = ctx.connection.requestRejection(req)
-  if (rejection === undefined) return false
-  res.statusCode = rejection
-  res.end()
-  return true
-}
-
-/**
  * Collect a bounded request body as UTF-8 text.
  *
  * @param req - request to drain.
@@ -239,12 +223,14 @@ async function readBody(req) {
  */
 export function apply(ctx, config) {
   const state = { values: normalize(config), last: null }
-  const root = ctx.root
+  // The Loader service outlives this row's fiber: the save handler below keeps
+  // reading through it after the config editor restarts this plugin.
+  const loader = ctx.loader
   let timer
 
   const sync = async () => {
-    const applied = await applyRatios(ctx, state.values)
-    state.last = { applied, live: scan(ctx), at: new Date().toISOString() }
+    const applied = await applyRatios(loader, state.values)
+    state.last = { applied, live: scan(loader), at: new Date().toISOString() }
     try {
       const file = statusPath()
       mkdirSync(dirname(file), { recursive: true })
@@ -258,23 +244,22 @@ export function apply(ctx, config) {
     clearTimeout(timer)
     timer = setTimeout(() => { void sync().catch(() => {}) }, RELOAD_DEBOUNCE_MS)
   }
-  root.on('app-boot/config-reload', onReload)
-  ctx.effect(() => () => {
-    clearTimeout(timer)
-    root.off('app-boot/config-reload', onReload)
-  }, 'compaction-threshold: reload listener')
+  // `ctx.on` registers on this fiber and is removed when it unloads; the
+  // config-reload event is emitted on an ancestor, so no root access is needed.
+  ctx.on('app-boot/config-reload', onReload)
+  ctx.effect(() => () => clearTimeout(timer), 'compaction-threshold: reload timer')
 
   void sync().catch(() => {})
 
   ctx.effect(() => ctx.webServer.register({
     kind: 'exact',
     path: ROUTE,
+    auth: 'required',
     handler: async (req, res) => {
-      if (rejected(ctx, req, res)) return
       if (req.method === 'GET') {
         sendJson(res, 200, {
           values: state.values,
-          live: scan(ctx),
+          live: scan(loader),
           modes: MODES.map(mode => ({ key: mode.key, preset: mode.preset })),
           last: state.last,
         })
@@ -310,12 +295,12 @@ export function apply(ctx, config) {
       const editor = ctx.get('configEditor')
       const entry = ctx.fiber.entry
       if (editor === undefined || entry === undefined) {
-        const report = await applyRatios(ctx, next)
+        const report = await applyRatios(loader, next)
         state.values = next
         sendJson(res, 200, {
           persisted: false,
           values: next,
-          live: scan(ctx),
+          live: scan(loader),
           report,
           note: 'configuration editor unavailable',
         })
@@ -330,11 +315,11 @@ export function apply(ctx, config) {
       // The editor restarts this plugin with the saved config; wait for the
       // replacement instance to push the ratios into the presets before answering.
       await new Promise(resolve => setTimeout(resolve, 150))
-      let live = scan(root)
+      let live = scan(loader)
       const deadline = Date.now() + 3000
       while (Date.now() < deadline && MODES.some(mode => live[mode.key] !== next[mode.key])) {
         await new Promise(resolve => setTimeout(resolve, 150))
-        live = scan(root)
+        live = scan(loader)
       }
       sendJson(res, 200, { persisted: true, values: next, live })
     },

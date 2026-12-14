@@ -27,7 +27,6 @@ const ctx = {
   effect: (fn) => { fn() },
   get: (name) => (name === 'workspaceRegistry' ? registry : undefined),
   logger: { warn: () => {} },
-  connection: { requestRejection: () => undefined },
   webServer: {
     register: (route) => {
       routes.set(route.path, route.handler)

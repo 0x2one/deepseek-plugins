@@ -1,14 +1,14 @@
 /**
  * Host half of the prompt-templates plugin: one durable JSON document under the
  * Harness home, a small action table that mutates it, and two browser routes
- * guarded by the composition's trust fence.
+ * declared with `auth: 'required'` so the web server fences them up front.
  */
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 
 export const name = 'prompt-templates'
-export const inject = ['webServer', 'connection']
+export const inject = ['webServer']
 
 const ROUTE_BASE = '/prompts'
 const MAX_BODY_BYTES = 512 * 1024
@@ -259,17 +259,11 @@ async function readBoundedBody(req) {
   return Buffer.concat(chunks, size).toString('utf8')
 }
 
-function rejected(ctx, req, res) {
-  const rejection = ctx.connection.requestRejection(req)
-  if (rejection === undefined) return false
-  res.statusCode = rejection; res.end(); return true
-}
-
 export function apply(ctx, rawConfig) {
   ctx.effect(() => ctx.webServer.register({
     kind: 'exact', path: `${ROUTE_BASE}/state`,
+    auth: 'required',
     handler: (req, res) => {
-      if (rejected(ctx, req, res)) return
       if (req.method !== 'GET') { sendMethodNotAllowed(res, 'GET'); return }
       try {
         const state = loadState()
@@ -283,8 +277,8 @@ export function apply(ctx, rawConfig) {
 
   ctx.effect(() => ctx.webServer.register({
     kind: 'exact', path: `${ROUTE_BASE}/action`,
+    auth: 'required',
     handler: async (req, res) => {
-      if (rejected(ctx, req, res)) return
       if (req.method !== 'POST') { sendMethodNotAllowed(res, 'POST'); return }
       const mediaType = String(req.headers['content-type'] ?? '').split(';', 1)[0]?.trim().toLowerCase()
       if (mediaType !== 'application/json') { sendJson(res, 415, { error: 'content-type-required' }); return }

@@ -16,7 +16,6 @@ const ctx = {
     }
   },
   logger: { warn() {} },
-  connection: { requestRejection: () => undefined },
   webServer: {
     register(route) {
       routes.set(route.path, route.handler)

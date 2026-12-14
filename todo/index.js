@@ -1,7 +1,7 @@
 /**
  * Host half of the todo plugin: one durable JSON document under the Harness home,
- * a small action table that mutates it, and two browser routes guarded by the
- * composition's trust fence.
+ * a small action table that mutates it, and two browser routes declared with
+ * `auth: 'required'` so the web server fences them before any handler runs.
  *
  * Nothing here reaches a model request: no tools, no prompt sections, no session
  * events. The document is the only state, and every write is atomic (temp file then
@@ -14,8 +14,8 @@ import { join } from 'node:path'
 /** Cordis function-plugin name. */
 export const name = 'todo'
 
-/** The route carrier and the trust fence guarding every route. */
-export const inject = ['webServer', 'connection']
+/** The route carrier. */
+export const inject = ['webServer']
 
 /** Route base; the client half fetches under it. */
 const ROUTE_BASE = '/todo'
@@ -652,19 +652,10 @@ async function readBoundedBody(req) {
   return Buffer.concat(chunks, size).toString('utf8')
 }
 
-/** The composition's trust fence; true when the request was already answered. */
-function rejected(ctx, req, res) {
-  const rejection = ctx.connection.requestRejection(req)
-  if (rejection === undefined) return false
-  res.statusCode = rejection
-  res.end()
-  return true
-}
-
 /**
- * Register the state and action routes behind the trust fence.
+ * Register the state and action routes behind authentication.
  *
- * @param ctx - the plugin context carrying `webServer` and `connection`.
+ * @param ctx - the plugin context carrying `webServer`.
  * @param rawConfig - the plugin row's configuration.
  */
 export function apply(ctx, rawConfig) {
@@ -675,8 +666,8 @@ export function apply(ctx, rawConfig) {
       ctx.webServer.register({
         kind: 'exact',
         path: `${ROUTE_BASE}/state`,
+        auth: 'required',
         handler: (req, res) => {
-          if (rejected(ctx, req, res)) return
           if (req.method !== 'GET') {
             sendMethodNotAllowed(res, 'GET')
             return
@@ -698,8 +689,8 @@ export function apply(ctx, rawConfig) {
       ctx.webServer.register({
         kind: 'exact',
         path: `${ROUTE_BASE}/action`,
+        auth: 'required',
         handler: async (req, res) => {
-          if (rejected(ctx, req, res)) return
           if (req.method !== 'POST') {
             sendMethodNotAllowed(res, 'POST')
             return

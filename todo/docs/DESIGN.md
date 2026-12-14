@@ -103,7 +103,7 @@ type Todo = {
 
 ## 6. Host API
 
-Host 半注册两条 exact 路由，均先过 `ctx.connection.requestRejection` 信任围栏，仅接受同源已认证请求。
+Host 半注册两条 exact 路由，均声明 `auth: 'required'`，由 Web 服务器在 handler 运行前完成同源与认证校验，仅接受同源已认证请求。
 
 ### 6.1 路由
 

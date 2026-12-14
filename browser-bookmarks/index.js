@@ -3,9 +3,9 @@
  * under the Harness home, import of the installed browsers' own bookmark files, and
  * launching a URL either in the system default browser or in one chosen browser.
  *
- * The routes below are the whole browser-facing surface. Every one asks the
- * composition's `connection` service for a rejection first, so the Host/Origin fence
- * and the browser authentication gate apply before state is read or a process starts.
+ * The routes below are the whole browser-facing surface. Every one declares
+ * `auth: 'required'`, so the Host/Origin fence and the browser authentication
+ * gate apply before state is read or a process starts.
  */
 import { spawn } from 'node:child_process'
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
@@ -15,8 +15,8 @@ import { delimiter, join, normalize } from 'node:path'
 /** Cordis function-plugin name. */
 export const name = 'browser-bookmarks'
 
-/** The route carrier and the trust fence guarding every route. */
-export const inject = ['webServer', 'connection']
+/** The route carrier. */
+export const inject = ['webServer']
 
 /** Route base; the client half fetches under it. */
 const ROUTE_BASE = '/browser-bookmarks'
@@ -955,19 +955,10 @@ async function readBoundedBody(req) {
   return Buffer.concat(chunks, size).toString('utf8')
 }
 
-/** The composition's trust fence; true when the request was already answered. */
-function rejected(ctx, req, res) {
-  const rejection = ctx.connection.requestRejection(req)
-  if (rejection === undefined) return false
-  res.statusCode = rejection
-  res.end()
-  return true
-}
-
 /**
- * Register the state, sources, and action routes, each behind the trust fence.
+ * Register the state, sources, and action routes, each behind authentication.
  *
- * @param ctx - the plugin context carrying `webServer` and `connection`.
+ * @param ctx - the plugin context carrying `webServer`.
  */
 export function apply(ctx) {
   ctx.effect(
@@ -975,8 +966,8 @@ export function apply(ctx) {
       ctx.webServer.register({
         kind: 'exact',
         path: `${ROUTE_BASE}/state`,
+        auth: 'required',
         handler: (req, res) => {
-          if (rejected(ctx, req, res)) return
           if (req.method !== 'GET') {
             sendMethodNotAllowed(res, 'GET')
             return
@@ -992,8 +983,8 @@ export function apply(ctx) {
       ctx.webServer.register({
         kind: 'exact',
         path: `${ROUTE_BASE}/sources`,
+        auth: 'required',
         handler: (req, res) => {
-          if (rejected(ctx, req, res)) return
           if (req.method !== 'GET') {
             sendMethodNotAllowed(res, 'GET')
             return
@@ -1009,8 +1000,8 @@ export function apply(ctx) {
       ctx.webServer.register({
         kind: 'exact',
         path: `${ROUTE_BASE}/action`,
+        auth: 'required',
         handler: async (req, res) => {
-          if (rejected(ctx, req, res)) return
           if (req.method !== 'POST') {
             sendMethodNotAllowed(res, 'POST')
             return

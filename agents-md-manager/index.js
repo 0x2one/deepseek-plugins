@@ -12,9 +12,9 @@
  * every save may name the version it was based on so a file changed elsewhere is
  * refused instead of silently overwritten.
  *
- * Every route asks the composition's `connection` service for a rejection first,
- * so the Host/Origin fence and the browser authentication gate apply before a
- * path is resolved or a byte is read.
+ * Every route declares `auth: 'required'`, so the web server applies the
+ * Host/Origin fence and the browser authentication gate before a path is
+ * resolved or a byte is read.
  */
 import { createHash } from 'node:crypto'
 import { mkdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
@@ -24,8 +24,8 @@ import { basename, dirname, join, normalize } from 'node:path'
 /** Cordis function-plugin name. */
 export const name = 'agents-md-manager'
 
-/** The route carrier and the trust fence guarding every route. */
-export const inject = ['webServer', 'connection']
+/** The route carrier. */
+export const inject = ['webServer']
 
 /** Route base; the client half fetches under it. */
 const ROUTE_BASE = '/agents-md'
@@ -319,25 +319,9 @@ async function readBoundedBody(req) {
 }
 
 /**
- * Apply the composition's trust fence before a route touches state.
+ * Register the index, document, and save routes, each behind authentication.
  *
- * @param ctx - the plugin context carrying `connection`.
- * @param req - the incoming request.
- * @param res - the response, written when the request is refused.
- * @returns true when the request was already answered.
- */
-function rejected(ctx, req, res) {
-  const rejection = ctx.connection.requestRejection(req)
-  if (rejection === undefined) return false
-  res.statusCode = rejection
-  res.end()
-  return true
-}
-
-/**
- * Register the index, document, and save routes, each behind the trust fence.
- *
- * @param ctx - the plugin context carrying `webServer` and `connection`.
+ * @param ctx - the plugin context carrying `webServer`.
  */
 export function apply(ctx) {
   ctx.effect(
@@ -345,8 +329,8 @@ export function apply(ctx) {
       ctx.webServer.register({
         kind: 'exact',
         path: `${ROUTE_BASE}/index`,
+        auth: 'required',
         handler: (req, res) => {
-          if (rejected(ctx, req, res)) return
           if (req.method !== 'GET') {
             sendMethodNotAllowed(res, 'GET')
             return
@@ -373,8 +357,8 @@ export function apply(ctx) {
       ctx.webServer.register({
         kind: 'exact',
         path: `${ROUTE_BASE}/doc`,
+        auth: 'required',
         handler: (req, res) => {
-          if (rejected(ctx, req, res)) return
           if (req.method !== 'GET') {
             sendMethodNotAllowed(res, 'GET')
             return
@@ -396,8 +380,8 @@ export function apply(ctx) {
       ctx.webServer.register({
         kind: 'exact',
         path: `${ROUTE_BASE}/save`,
+        auth: 'required',
         handler: async (req, res) => {
-          if (rejected(ctx, req, res)) return
           if (req.method !== 'POST') {
             sendMethodNotAllowed(res, 'POST')
             return
